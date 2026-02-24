@@ -1,37 +1,77 @@
 /**
  * course.js — 10-Step Interactive IK Course
  *
- * Discovery-first pedagogy: each step poses a question or challenge *before*
- * revealing the answer, then lets the learner interact with the 3D arm.
- *
- * Steps:
- *  0  Feel the Problem       – manually move joints, experience the pain
- *  1  Forward Kinematics     – what FK computes, quiz
- *  2  Rotation Matrices      – SO(3), rotation about axes, interactive
- *  3  Homogeneous Transforms – composing rotations + translations
- *  4  DH Parameters          – Denavit-Hartenberg convention, table
- *  5  The IK Problem         – formal definition, why it's hard
- *  6  Analytical IK (2-Link) – derive closed-form for 2R, interactive solver
- *  7  Jacobian               – differential kinematics, J^T method
- *  8  CCD Algorithm          – iterative heuristic, watch it run
- *  9  Sandbox                – full playground with both solvers
+ * Discovery-first: each step poses a question/challenge BEFORE revealing the answer.
+ * The 3D visualization syncs with the current module context.
  */
 
 const COURSE = (() => {
     const TOTAL_STEPS = 10;
+    const MODULE_TITLES = [
+        'Feel the Problem',
+        'Forward Kinematics',
+        'Rotation Matrices',
+        'Homogeneous Transforms',
+        'DH Parameters',
+        'The IK Problem',
+        'Analytical IK: 2-Link',
+        'The Jacobian',
+        'CCD Algorithm',
+        'Sandbox'
+    ];
+
     let currentStep = 0;
     let contentDiv, indicatorDiv;
-    let onArmUpdate; // callback
+    let onArmUpdate;
     let currentAngles = [0, 0, 0, 0, 0, 0];
-    let solverMode = 'off'; // 'off' | 'ccd' | 'jacobian'
+
+    // Solver mode: 'off' | 'ccd' | 'ccd-animated' | 'jacobian' | 'jacobian-animated'
+    let solverMode = 'off';
+    let animatedSolverActive = false;
 
     function init(contentEl, indicatorEl, armUpdateCb) {
         contentDiv = contentEl;
         indicatorDiv = indicatorEl;
         onArmUpdate = armUpdateCb;
+        buildMenu();
     }
 
+    /* ---- Left menu ---- */
+    function buildMenu() {
+        const list = document.getElementById('menu-list');
+        if (!list) return;
+        list.innerHTML = '';
+        for (let i = 0; i < TOTAL_STEPS; i++) {
+            const li = document.createElement('li');
+            li.innerHTML = `<span class="menu-num">${i}</span>${MODULE_TITLES[i]}<span class="menu-check">✓</span>`;
+            li.addEventListener('click', () => goTo(i));
+            list.appendChild(li);
+        }
+        updateMenu();
+    }
+
+    function updateMenu() {
+        const items = document.querySelectorAll('#menu-list li');
+        items.forEach((li, i) => {
+            li.classList.remove('active', 'completed');
+            if (i === currentStep) li.classList.add('active');
+            else if (i < currentStep) li.classList.add('completed');
+        });
+    }
+
+    /* ---- Menu toggle ---- */
+    (function wireMenuToggle() {
+        const btn = document.getElementById('menu-toggle');
+        const menu = document.getElementById('course-menu');
+        if (!btn || !menu) return;
+        btn.addEventListener('click', () => {
+            menu.classList.toggle('collapsed');
+        });
+    })();
+
+    /* ---- Step indicator ---- */
     function renderIndicator() {
+        if (!indicatorDiv) return;
         let html = '';
         for (let i = 0; i < TOTAL_STEPS; i++) {
             const cls = i < currentStep ? 'completed' : i === currentStep ? 'active' : '';
@@ -49,15 +89,25 @@ const COURSE = (() => {
     function goTo(step) {
         currentStep = Math.max(0, Math.min(TOTAL_STEPS - 1, step));
         solverMode = 'off';
+        animatedSolverActive = false;
+        IK.deactivate();
         renderIndicator();
+        updateMenu();
         steps[currentStep]();
         contentDiv.scrollTop = 0;
         typeset();
+
+        // Sync 3D view — reset arm for early modules, keep for solver modules
+        if (currentStep < 7) {
+            currentAngles = [0, 0, 0, 0, 0, 0];
+            if (onArmUpdate) onArmUpdate(currentAngles);
+        }
     }
 
     function next() { goTo(currentStep + 1); }
     function prev() { goTo(currentStep - 1); }
 
+    /* ---- Helpers ---- */
     function sliderHTML(id, label, min, max, value, step = '0.01') {
         const deg = (value * 180 / Math.PI).toFixed(0);
         return `<div class="slider-group">
@@ -68,20 +118,16 @@ const COURSE = (() => {
 
     function quizFeedback(fbId, correct, msgOk, msgErr) {
         const fb = document.getElementById(fbId);
-        if (correct) {
-            fb.className = 'feedback show success';
-            fb.innerHTML = msgOk;
-        } else {
-            fb.className = 'feedback show error';
-            fb.innerHTML = msgErr;
-        }
+        if (!fb) return;
+        fb.className = correct ? 'feedback show success' : 'feedback show error';
+        fb.innerHTML = correct ? msgOk : msgErr;
         typeset();
     }
 
     function nav(showPrev = true) {
         return `<div style="display:flex;gap:10px;margin-top:24px;">
             ${showPrev && currentStep > 0 ? '<button class="btn btn-secondary" id="prev-btn" style="flex:1;">← Back</button>' : ''}
-            <button class="btn" id="next-btn" style="flex:1;">Continue →</button>
+            ${currentStep < TOTAL_STEPS - 1 ? '<button class="btn" id="next-btn" style="flex:1;">Continue →</button>' : ''}
         </div>`;
     }
 
@@ -105,13 +151,60 @@ const COURSE = (() => {
         }
     }
 
+    function targetSlidersHTML(prefix) {
+        const tp = window.TARGET_POS;
+        return `
+            <div class="slider-group"><label>Target X <span id="${prefix}x-v">${tp.x.toFixed(1)}</span></label><input type="range" id="${prefix}x" min="-7" max="7" step="0.1" value="${tp.x}"></div>
+            <div class="slider-group"><label>Target Y <span id="${prefix}y-v">${tp.y.toFixed(1)}</span></label><input type="range" id="${prefix}y" min="0" max="10" step="0.1" value="${tp.y}"></div>
+            <div class="slider-group"><label>Target Z <span id="${prefix}z-v">${tp.z.toFixed(1)}</span></label><input type="range" id="${prefix}z" min="-7" max="7" step="0.1" value="${tp.z}"></div>
+        `;
+    }
+
+    function wireTargetSliders(prefix) {
+        ['x', 'y', 'z'].forEach(a => {
+            const sl = document.getElementById(prefix + a);
+            const vd = document.getElementById(prefix + a + '-v');
+            if (!sl) return;
+            sl.addEventListener('input', (e) => {
+                window.TARGET_POS[a] = parseFloat(e.target.value);
+                vd.innerText = window.TARGET_POS[a].toFixed(1);
+                if (window.targetMesh) window.targetMesh.position[a] = window.TARGET_POS[a];
+                // Reset solver animation on target move
+                if (animatedSolverActive) {
+                    IK.resetState(solverMode.includes('ccd') ? 'CCD' : 'Jacobian Transpose',
+                        solverMode.includes('ccd') ? 30 : 60);
+                }
+            });
+        });
+    }
+
+    function solverToggleHTML(solverName, toggleId, animated = true) {
+        return `
+            <div class="toggle-container">
+                <strong>${solverName} Solver</strong>
+                <label class="switch">
+                    <input type="checkbox" id="${toggleId}">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            ${animated ? `
+            <div class="toggle-container" style="margin-top:0;">
+                <span style="color:var(--text-dim);font-size:0.85rem;">Animate (step by step)</span>
+                <label class="switch">
+                    <input type="checkbox" id="${toggleId}-animate" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>` : ''}
+        `;
+    }
+
     /* ============================================================
      *  STEP DEFINITIONS
      * ============================================================ */
 
     const steps = [
 
-        // --- STEP 0: Feel the Problem ---
+        // ── MODULE 0: Feel the Problem ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 0 / 9</div>
@@ -122,9 +215,7 @@ const COURSE = (() => {
                 <div class="callout warning">⏱ <strong>Time yourself.</strong> How long does it take you to get the distance below 0.5 units?</div>
 
                 <div id="joint-sliders"></div>
-
                 <div class="feedback" id="reach-fb"></div>
-
                 ${nav(false)}
             `;
 
@@ -136,28 +227,23 @@ const COURSE = (() => {
             wireJointSliders();
             wireNav();
 
-            // live distance check
-            const checkReach = () => {
-                const ee = ARM.getEEPosition();
-                const t = window.TARGET_POS;
-                if (!t) return;
-                const d = ee.distanceTo(t);
-                if (d < 0.5) {
+            for (let i = 0; i < 6; i++) {
+                const sl = document.getElementById('j' + (i + 1));
+                if (sl) sl.addEventListener('input', () => {
+                    const ee = ARM.getEEPosition();
+                    const t = window.TARGET_POS;
+                    if (!t) return;
+                    const d = ee.distanceTo(t);
                     const fb = document.getElementById('reach-fb');
-                    if (fb) {
+                    if (fb && d < 0.5) {
                         fb.className = 'feedback show success';
                         fb.innerHTML = `<strong>Nice!</strong> Distance: ${d.toFixed(3)}. Was it easy? Imagine doing this 1000× per second in a factory...`;
                     }
-                }
-            };
-            // attach to all sliders
-            for (let i = 0; i < 6; i++) {
-                const sl = document.getElementById('j' + (i + 1));
-                if (sl) sl.addEventListener('input', checkReach);
+                });
             }
         },
 
-        // --- STEP 1: Forward Kinematics ---
+        // ── MODULE 1: Forward Kinematics ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 1 / 9</div>
@@ -204,7 +290,7 @@ const COURSE = (() => {
             });
         },
 
-        // --- STEP 2: Rotation Matrices ---
+        // ── MODULE 2: Rotation Matrices ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 2 / 9</div>
@@ -230,7 +316,12 @@ const COURSE = (() => {
                 </div>
                 <div class="feedback" id="rot-fb"></div>
 
-                <div class="callout nvidia">⚡ <strong>NVIDIA insight:</strong> GPUs can multiply millions of 4×4 matrices per second. This is why real-time robotics simulation runs on CUDA cores.</div>
+                <p><strong>Key properties of rotation matrices:</strong></p>
+                <ul style="color:var(--text-dim);font-size:0.88rem;line-height:1.8;padding-left:20px;margin:10px 0;">
+                    <li>Orthogonal: $R^T R = I$</li>
+                    <li>Determinant = 1</li>
+                    <li>Inverse = Transpose: $R^{-1} = R^T$</li>
+                </ul>
 
                 ${nav()}
             `;
@@ -244,7 +335,7 @@ const COURSE = (() => {
             });
         },
 
-        // --- STEP 3: Homogeneous Transforms ---
+        // ── MODULE 3: Homogeneous Transforms ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 3 / 9</div>
@@ -267,14 +358,14 @@ const COURSE = (() => {
                 </div>
                 <p>The $3$ sits in the <em>translation column</em>, row 2 (Y-direction), because link 2 extends upward before rotation.</p>
 
-                <div class="callout nvidia">⚡ <strong>Implementation note:</strong> In Three.js (and in GPU pipelines), every <code>Object3D</code> stores its local $T$ as <code>.matrix</code>. The scene graph multiplies them automatically — that's your FK chain!</div>
+                <div class="callout success">⚡ <strong>Implementation:</strong> In Three.js, every <code>Object3D</code> stores its local $T$ as <code>.matrix</code>. The scene graph multiplies them automatically — that's your FK chain!</div>
 
                 ${nav()}
             `;
             wireNav();
         },
 
-        // --- STEP 4: DH Parameters ---
+        // ── MODULE 4: DH Parameters ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 4 / 9</div>
@@ -312,7 +403,6 @@ const COURSE = (() => {
                     <button class="btn btn-small" style="margin-top:10px" id="dh-check">Check</button>
                 </div>
                 <div class="feedback" id="dh-fb"></div>
-
                 ${nav()}
             `;
             wireNav();
@@ -320,12 +410,12 @@ const COURSE = (() => {
             document.getElementById('dh-check').addEventListener('click', () => {
                 const val = parseFloat(document.getElementById('dh-answer').value);
                 quizFeedback('dh-fb', val === 6,
-                    '<strong>Yes!</strong> 6 joints → 6 transforms multiplied in sequence: $T_0^6 = T_1 \\cdot T_2 \\cdot T_3 \\cdot T_4 \\cdot T_5 \\cdot T_6$.',
+                    '<strong>Yes!</strong> 6 joints → 6 transforms: $T_0^6 = T_1 \\cdot T_2 \\cdot T_3 \\cdot T_4 \\cdot T_5 \\cdot T_6$.',
                     `Not quite. Each joint contributes exactly one $T_i$ matrix. How many joints do we have?`);
             });
         },
 
-        // --- STEP 5: The IK Problem ---
+        // ── MODULE 5: The IK Problem ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 5 / 9</div>
@@ -339,13 +429,12 @@ const COURSE = (() => {
                 <ul style="color:var(--text-dim);font-size:0.9rem;line-height:1.8;padding-left:20px;margin:10px 0;">
                     <li>$f$ involves chains of $\\sin$ and $\\cos$ — <strong>nonlinear</strong></li>
                     <li><strong>Multiple solutions</strong> — elbow-up vs elbow-down, etc.</li>
-                    <li><strong>No solution</strong> if the target is out of reach (workspace limits)</li>
+                    <li><strong>No solution</strong> if the target is out of reach</li>
                     <li><strong>Singularities</strong> — configurations where the arm loses a DOF</li>
                 </ul>
 
-                <div class="callout warning">⚠️ <strong>Key insight:</strong> For a 6-DOF arm with 6 unknowns and 6 equations $(x,y,z,\\text{roll},\\text{pitch},\\text{yaw})$, the system is <em>exactly determined</em> — but may still have 0, 1, 2, …, up to 16 solutions!</div>
+                <div class="callout warning">⚠️ For a 6-DOF arm with 6 unknowns and 6 equations, the system may still have 0, 1, 2, …, up to <strong>16 solutions</strong>!</div>
 
-                <p>There are two families of solutions:</p>
                 <table class="ik-table">
                     <tr><th>Approach</th><th>Analytical</th><th>Numerical</th></tr>
                     <tr><td>Method</td><td>Closed-form algebra</td><td>Iterative optimization</td></tr>
@@ -355,13 +444,12 @@ const COURSE = (() => {
                 </table>
 
                 <p>Let's start with the analytical approach on a simple arm, then move to numerical methods for our 6-DOF beast.</p>
-
                 ${nav()}
             `;
             wireNav();
         },
 
-        // --- STEP 6: Analytical IK (2-Link) ---
+        // ── MODULE 6: Analytical IK (2-Link) ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 6 / 9</div>
@@ -383,7 +471,7 @@ const COURSE = (() => {
                 </div>
 
                 <hr class="sep">
-                <p><strong>Try it!</strong> Set a target below and see the analytical solution compute $\\theta_1, \\theta_2$ instantly. ($L_1 = 3$, $L_2 = 2.5$).</p>
+                <p><strong>Try it!</strong> Set a target and see the analytical solution compute $\\theta_1, \\theta_2$ instantly. ($L_1 = 3$, $L_2 = 2.5$).</p>
 
                 <div class="input-challenge">
                     <div class="input-row">
@@ -400,8 +488,7 @@ const COURSE = (() => {
                 </div>
                 <div id="ik2d-result"></div>
 
-                <div class="callout warning">⚠️ <strong>Notice:</strong> If $d > L_1 + L_2$, no solution exists — the target is unreachable! Also, $\\pm \\theta_2$ gives two solutions (elbow-up / elbow-down).</div>
-
+                <div class="callout warning">⚠️ If $d > L_1 + L_2$, no solution exists — unreachable! Also, $\\pm \\theta_2$ gives two solutions (elbow-up / elbow-down).</div>
                 ${nav()}
             `;
             wireNav();
@@ -430,7 +517,7 @@ const COURSE = (() => {
             });
         },
 
-        // --- STEP 7: Jacobian ---
+        // ── MODULE 7: Jacobian ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 7 / 9</div>
@@ -444,73 +531,71 @@ const COURSE = (() => {
                     $$ \\dot{\\mathbf{x}} = J(\\boldsymbol{\\theta}) \\, \\dot{\\boldsymbol{\\theta}} $$
                 </div>
 
-                <p>$J$ is a $6 \\times 6$ matrix (3 position rows + 3 orientation rows).</p>
-
                 <p>To solve IK iteratively, we compute the <strong>position error</strong> $\\mathbf{e} = \\mathbf{x}_d - \\mathbf{x}_{\\text{current}}$ and update:</p>
-
                 <div class="math-block">
                     $$ \\Delta\\boldsymbol{\\theta} = \\alpha \\, J^T \\, \\mathbf{e} $$
                 </div>
 
-                <p>where $\\alpha$ is a step size (learning rate). We repeat until $\\|\\mathbf{e}\\| < \\epsilon$.</p>
+                <p>We repeat until $\\|\\mathbf{e}\\| < \\epsilon$.</p>
 
-                <div class="callout nvidia">⚡ <strong>Why $J^T$ instead of $J^{-1}$?</strong> Computing the full inverse is expensive and $J$ may be singular (at singularities, rank drops). $J^T$ always exists and points in a descent direction. This is the <strong>Jacobian Transpose</strong> method.</div>
-
-                <p>Other variants:</p>
-                <ul style="color:var(--text-dim);font-size:0.88rem;line-height:1.8;padding-left:20px;margin:10px 0;">
-                    <li><strong>Jacobian Pseudoinverse</strong> ($J^+$): least-squares optimal, but expensive</li>
-                    <li><strong>Damped Least Squares</strong> (Levenberg-Marquardt): adds $\\lambda I$ for stability near singularities</li>
-                    <li><strong>CCD:</strong> avoids computing $J$ entirely — next module!</li>
-                </ul>
+                <div class="callout success">⚡ <strong>Why $J^T$ instead of $J^{-1}$?</strong> $J^{-1}$ may not exist at singularities. $J^T$ always exists and points in a descent direction.</div>
 
                 <hr class="sep">
-                <p><strong>Watch it work!</strong> Enable the Jacobian Transpose solver and move the target.</p>
+                <p><strong>Watch it work!</strong> Enable the Jacobian Transpose solver. Toggle "Animate" to see it converge step-by-step!</p>
 
-                <div class="toggle-container">
-                    <strong>Jacobian Transpose Solver</strong>
-                    <label class="switch">
-                        <input type="checkbox" id="jt-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
+                ${solverToggleHTML('Jacobian Transpose', 'jt')}
                 <div id="target-sliders-jt"></div>
-                <div class="feedback" id="jt-fb"></div>
+
+                <button class="btn btn-secondary btn-small" id="jt-reset" style="margin-top:12px;">⟳ Reset Arm</button>
 
                 ${nav()}
             `;
             wireNav();
 
-            const sc = document.getElementById('target-sliders-jt');
-            const tp = window.TARGET_POS;
-            sc.innerHTML = `
-                <div class="slider-group"><label>Target X <span id="jtx-v">${tp.x.toFixed(1)}</span></label><input type="range" id="jtx" min="-7" max="7" step="0.1" value="${tp.x}"></div>
-                <div class="slider-group"><label>Target Y <span id="jty-v">${tp.y.toFixed(1)}</span></label><input type="range" id="jty" min="0" max="10" step="0.1" value="${tp.y}"></div>
-                <div class="slider-group"><label>Target Z <span id="jtz-v">${tp.z.toFixed(1)}</span></label><input type="range" id="jtz" min="-7" max="7" step="0.1" value="${tp.z}"></div>
-            `;
-            ['x', 'y', 'z'].forEach(a => {
-                const sl = document.getElementById('jt' + a);
-                const vd = document.getElementById('jt' + a + '-v');
-                sl.addEventListener('input', (e) => {
-                    window.TARGET_POS[a] = parseFloat(e.target.value);
-                    vd.innerText = window.TARGET_POS[a].toFixed(1);
-                    if (window.targetMesh) window.targetMesh.position[a] = window.TARGET_POS[a];
-                });
+            document.getElementById('target-sliders-jt').innerHTML = targetSlidersHTML('jt');
+            wireTargetSliders('jt');
+
+            const toggle = document.getElementById('jt');
+            const animToggle = document.getElementById('jt-animate');
+
+            toggle.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    const animated = animToggle.checked;
+                    solverMode = animated ? 'jacobian-animated' : 'jacobian';
+                    animatedSolverActive = animated;
+                    IK.resetState('Jacobian Transpose', 60);
+                } else {
+                    solverMode = 'off';
+                    animatedSolverActive = false;
+                    IK.deactivate();
+                }
             });
 
-            document.getElementById('jt-toggle').addEventListener('change', (e) => {
-                solverMode = e.target.checked ? 'jacobian' : 'off';
+            animToggle.addEventListener('change', (e) => {
+                if (toggle.checked) {
+                    const animated = e.target.checked;
+                    solverMode = animated ? 'jacobian-animated' : 'jacobian';
+                    animatedSolverActive = animated;
+                    if (animated) IK.resetState('Jacobian Transpose', 60);
+                }
+            });
+
+            document.getElementById('jt-reset').addEventListener('click', () => {
+                currentAngles = [0, 0, 0, 0, 0, 0];
+                if (onArmUpdate) onArmUpdate(currentAngles);
+                ARM.setAngles(currentAngles);
+                IK.resetState('Jacobian Transpose', 60);
             });
         },
 
-        // --- STEP 8: CCD Algorithm ---
+        // ── MODULE 8: CCD Algorithm ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 8 / 9</div>
                 <h1>Cyclic Coordinate Descent</h1>
                 <p><strong>CCD</strong> is a beautifully simple heuristic that avoids computing the Jacobian entirely.</p>
 
-                <div class="callout info">🧠 <strong>Intuition:</strong> Imagine you're playing darts. Instead of computing the optimal throw angle, you just rotate your wrist a bit toward the target, then your elbow, then your shoulder — and repeat. Each adjustment is trivial!</div>
+                <div class="callout info">🧠 <strong>Intuition:</strong> Imagine you're playing darts. Instead of computing the optimal throw angle, you just rotate your wrist a bit toward the target, then your elbow, then your shoulder — and repeat.</div>
 
                 <p><strong>Algorithm:</strong></p>
                 <div class="code-block"><span class="keyword">for</span> iteration <span class="keyword">in</span> <span class="num">1</span>..<span class="num">max_iter</span>:
@@ -525,49 +610,57 @@ const COURSE = (() => {
         joint[i].rotate(axis, angle * damping)
     <span class="keyword">if</span> ||ee - target|| < tolerance: <span class="keyword">break</span></div>
 
-                <p>Advantages: <strong>fast, simple, no matrix inversions</strong>. Disadvantage: may oscillate or get stuck in local minima.</p>
+                <p><strong>Advantages:</strong> fast, simple, no matrix inversions. <strong>Disadvantage:</strong> may oscillate or get stuck in local minima.</p>
 
                 <hr class="sep">
-                <p><strong>Watch CCD in action!</strong></p>
+                <p><strong>Watch CCD in action!</strong> Toggle "Animate" to see each iteration one by one.</p>
 
-                <div class="toggle-container">
-                    <strong>CCD Solver</strong>
-                    <label class="switch">
-                        <input type="checkbox" id="ccd-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
+                ${solverToggleHTML('CCD', 'ccd')}
                 <div id="target-sliders-ccd"></div>
-                <div class="feedback" id="ccd-fb"></div>
+
+                <button class="btn btn-secondary btn-small" id="ccd-reset" style="margin-top:12px;">⟳ Reset Arm</button>
 
                 ${nav()}
             `;
             wireNav();
 
-            const sc = document.getElementById('target-sliders-ccd');
-            const tp = window.TARGET_POS;
-            sc.innerHTML = `
-                <div class="slider-group"><label>Target X <span id="cx-v">${tp.x.toFixed(1)}</span></label><input type="range" id="cx" min="-7" max="7" step="0.1" value="${tp.x}"></div>
-                <div class="slider-group"><label>Target Y <span id="cy-v">${tp.y.toFixed(1)}</span></label><input type="range" id="cy" min="0" max="10" step="0.1" value="${tp.y}"></div>
-                <div class="slider-group"><label>Target Z <span id="cz-v">${tp.z.toFixed(1)}</span></label><input type="range" id="cz" min="-7" max="7" step="0.1" value="${tp.z}"></div>
-            `;
-            ['x', 'y', 'z'].forEach(a => {
-                const sl = document.getElementById('c' + a);
-                const vd = document.getElementById('c' + a + '-v');
-                sl.addEventListener('input', (e) => {
-                    window.TARGET_POS[a] = parseFloat(e.target.value);
-                    vd.innerText = window.TARGET_POS[a].toFixed(1);
-                    if (window.targetMesh) window.targetMesh.position[a] = window.TARGET_POS[a];
-                });
+            document.getElementById('target-sliders-ccd').innerHTML = targetSlidersHTML('cc');
+            wireTargetSliders('cc');
+
+            const toggle = document.getElementById('ccd');
+            const animToggle = document.getElementById('ccd-animate');
+
+            toggle.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    const animated = animToggle.checked;
+                    solverMode = animated ? 'ccd-animated' : 'ccd';
+                    animatedSolverActive = animated;
+                    IK.resetState('CCD', 30);
+                } else {
+                    solverMode = 'off';
+                    animatedSolverActive = false;
+                    IK.deactivate();
+                }
             });
 
-            document.getElementById('ccd-toggle').addEventListener('change', (e) => {
-                solverMode = e.target.checked ? 'ccd' : 'off';
+            animToggle.addEventListener('change', (e) => {
+                if (toggle.checked) {
+                    const animated = e.target.checked;
+                    solverMode = animated ? 'ccd-animated' : 'ccd';
+                    animatedSolverActive = animated;
+                    if (animated) IK.resetState('CCD', 30);
+                }
+            });
+
+            document.getElementById('ccd-reset').addEventListener('click', () => {
+                currentAngles = [0, 0, 0, 0, 0, 0];
+                if (onArmUpdate) onArmUpdate(currentAngles);
+                ARM.setAngles(currentAngles);
+                IK.resetState('CCD', 30);
             });
         },
 
-        // --- STEP 9: Full Sandbox ---
+        // ── MODULE 9: Sandbox ──
         () => {
             contentDiv.innerHTML = `
                 <div class="subtitle">Module 9 / 9</div>
@@ -576,22 +669,23 @@ const COURSE = (() => {
 
                 <div class="toggle-container">
                     <strong>Solver</strong>
-                    <select id="solver-select" style="background:var(--surface-3);color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:6px;font-family:inherit;">
+                    <select id="solver-select">
                         <option value="off">Manual (FK)</option>
-                        <option value="ccd" selected>CCD</option>
-                        <option value="jacobian">Jacobian Transpose</option>
+                        <option value="ccd-animated" selected>CCD (Animated)</option>
+                        <option value="ccd">CCD (Instant)</option>
+                        <option value="jacobian-animated">Jacobian (Animated)</option>
+                        <option value="jacobian">Jacobian (Instant)</option>
                     </select>
                 </div>
 
-                <div id="sandbox-sliders"></div>
-
-                <hr class="sep">
                 <p style="font-size:0.85rem;color:var(--text-dim);">Target position:</p>
                 <div id="target-sliders-sb"></div>
 
                 <hr class="sep">
                 <p style="font-size:0.85rem;color:var(--text-dim);">Joint angles (manual mode):</p>
                 <div id="joint-sliders-sb"></div>
+
+                <button class="btn btn-secondary btn-small" id="sb-reset" style="margin-top:12px;">⟳ Reset Arm</button>
 
                 <div class="callout success" style="margin-top:24px;">
                     🎓 <strong>Congratulations!</strong> You've completed the IK course. You now understand:
@@ -601,32 +695,20 @@ const COURSE = (() => {
                         <li>The IK problem & why it's hard</li>
                         <li>Analytical IK for simple arms</li>
                         <li>Jacobian Transpose iterative method</li>
-                        <li>CCD — practical, fast, GPU-friendly</li>
+                        <li>CCD — practical, fast IK heuristic</li>
                     </ul>
                 </div>
 
                 <button class="btn btn-secondary" id="restart-btn" style="margin-top:16px;">↺ Restart Course</button>
             `;
 
-            solverMode = 'ccd';
+            solverMode = 'ccd-animated';
+            animatedSolverActive = true;
+            IK.resetState('CCD', 30);
 
             // Target sliders
-            const tsc = document.getElementById('target-sliders-sb');
-            const tp = window.TARGET_POS;
-            tsc.innerHTML = `
-                <div class="slider-group"><label>X <span id="sbx-v">${tp.x.toFixed(1)}</span></label><input type="range" id="sbx" min="-7" max="7" step="0.1" value="${tp.x}"></div>
-                <div class="slider-group"><label>Y <span id="sby-v">${tp.y.toFixed(1)}</span></label><input type="range" id="sby" min="0" max="10" step="0.1" value="${tp.y}"></div>
-                <div class="slider-group"><label>Z <span id="sbz-v">${tp.z.toFixed(1)}</span></label><input type="range" id="sbz" min="-7" max="7" step="0.1" value="${tp.z}"></div>
-            `;
-            ['x', 'y', 'z'].forEach(a => {
-                const sl = document.getElementById('sb' + a);
-                const vd = document.getElementById('sb' + a + '-v');
-                sl.addEventListener('input', (e) => {
-                    window.TARGET_POS[a] = parseFloat(e.target.value);
-                    vd.innerText = window.TARGET_POS[a].toFixed(1);
-                    if (window.targetMesh) window.targetMesh.position[a] = window.TARGET_POS[a];
-                });
-            });
+            document.getElementById('target-sliders-sb').innerHTML = targetSlidersHTML('sb');
+            wireTargetSliders('sb');
 
             // Joint sliders
             const jsc = document.getElementById('joint-sliders-sb');
@@ -647,11 +729,30 @@ const COURSE = (() => {
 
             document.getElementById('solver-select').addEventListener('change', (e) => {
                 solverMode = e.target.value;
+                animatedSolverActive = solverMode.includes('animated');
+                if (animatedSolverActive) {
+                    IK.resetState(solverMode.includes('ccd') ? 'CCD' : 'Jacobian Transpose',
+                        solverMode.includes('ccd') ? 30 : 60);
+                } else {
+                    IK.deactivate();
+                }
+            });
+
+            document.getElementById('sb-reset').addEventListener('click', () => {
+                currentAngles = [0, 0, 0, 0, 0, 0];
+                if (onArmUpdate) onArmUpdate(currentAngles);
+                ARM.setAngles(currentAngles);
+                if (animatedSolverActive) {
+                    IK.resetState(solverMode.includes('ccd') ? 'CCD' : 'Jacobian Transpose',
+                        solverMode.includes('ccd') ? 30 : 60);
+                }
             });
 
             document.getElementById('restart-btn').addEventListener('click', () => {
                 currentAngles = [0, 0, 0, 0, 0, 0];
                 solverMode = 'off';
+                animatedSolverActive = false;
+                IK.deactivate();
                 if (onArmUpdate) onArmUpdate(currentAngles);
                 window.TARGET_POS.set(3, 5, 2);
                 if (window.targetMesh) window.targetMesh.position.copy(window.TARGET_POS);
@@ -661,8 +762,10 @@ const COURSE = (() => {
     ];
 
     function getSolverMode() { return solverMode; }
+    function isAnimated() { return animatedSolverActive; }
     function getCurrentAngles() { return currentAngles; }
     function setCurrentAngles(a) { currentAngles = a.slice(); }
+    function getModuleTitles() { return MODULE_TITLES; }
 
     return {
         init,
@@ -670,8 +773,10 @@ const COURSE = (() => {
         next,
         prev,
         getSolverMode,
+        isAnimated,
         getCurrentAngles,
         setCurrentAngles,
+        getModuleTitles,
         TOTAL_STEPS
     };
 })();

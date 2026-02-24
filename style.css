@@ -42,9 +42,127 @@ html {
     display: flex;
     width: 100%;
     height: 100%;
+    position: relative;
 }
 
-/* --- 3D Canvas --- */
+/* ========================= */
+/* LEFT COURSE MENU          */
+/* ========================= */
+#course-menu {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    z-index: 20;
+    display: flex;
+    transition: none;
+}
+
+#menu-toggle {
+    position: relative;
+    z-index: 21;
+    width: 44px;
+    height: 44px;
+    margin: 12px 0 0 12px;
+    background: rgba(17, 17, 24, 0.85);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+}
+
+#menu-toggle:hover {
+    background: var(--surface-2);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.menu-panel {
+    width: 0;
+    overflow: hidden;
+    background: rgba(17, 17, 24, 0.95);
+    backdrop-filter: blur(16px);
+    border-right: 1px solid var(--border);
+    transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+}
+
+#course-menu:not(.collapsed) .menu-panel {
+    width: 280px;
+}
+
+.menu-header {
+    padding: 18px 20px 14px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+#menu-list {
+    list-style: none;
+    padding: 8px 0;
+    overflow-y: auto;
+    flex: 1;
+}
+
+#menu-list li {
+    padding: 10px 20px;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s;
+    border-left: 3px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+#menu-list li:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+#menu-list li.active {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: var(--accent-glow);
+    font-weight: 600;
+}
+
+#menu-list li.completed .menu-check {
+    color: var(--accent);
+}
+
+#menu-list li .menu-num {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    width: 20px;
+    flex-shrink: 0;
+}
+
+#menu-list li .menu-check {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: transparent;
+    flex-shrink: 0;
+}
+
+/* ========================= */
+/* 3D CANVAS                 */
+/* ========================= */
 #canvas-container {
     flex: 1;
     position: relative;
@@ -52,7 +170,9 @@ html {
     background: var(--bg);
 }
 
-/* --- Resizer --- */
+/* ========================= */
+/* RESIZER                   */
+/* ========================= */
 #resizer {
     width: 6px;
     background: var(--border);
@@ -86,7 +206,9 @@ html {
     opacity: 1;
 }
 
-/* --- Sidebar --- */
+/* ========================= */
+/* SIDEBAR                   */
+/* ========================= */
 #sidebar {
     width: 440px;
     min-width: 320px;
@@ -124,16 +246,6 @@ html {
     letter-spacing: -0.02em;
 }
 
-.brand-badge {
-    font-size: 0.65rem;
-    font-weight: 700;
-    background: var(--accent);
-    color: var(--bg);
-    padding: 2px 7px;
-    border-radius: 4px;
-    letter-spacing: 0.08em;
-}
-
 .step-indicator {
     display: flex;
     gap: 4px;
@@ -145,6 +257,7 @@ html {
     background: var(--surface-3);
     border-radius: 2px;
     transition: background 0.4s, box-shadow 0.4s;
+    cursor: pointer;
 }
 
 .step-dot.active {
@@ -163,7 +276,9 @@ html {
     scroll-behavior: smooth;
 }
 
-/* --- Typography --- */
+/* ========================= */
+/* TYPOGRAPHY                */
+/* ========================= */
 .sidebar-content h1 {
     font-size: 1.4rem;
     font-weight: 700;
@@ -192,7 +307,9 @@ html {
     color: var(--text);
 }
 
-/* --- Math blocks --- */
+/* ========================= */
+/* MATH BLOCKS               */
+/* ========================= */
 .math-block {
     background: var(--surface-2);
     padding: 16px;
@@ -209,7 +326,9 @@ html {
     background: var(--accent-glow);
 }
 
-/* --- Interactive input box --- */
+/* ========================= */
+/* INPUT CHALLENGES          */
+/* ========================= */
 .input-challenge {
     margin: 18px 0;
     padding: 18px;
@@ -254,7 +373,9 @@ html {
     flex: 1;
 }
 
-/* --- Code blocks --- */
+/* ========================= */
+/* CODE BLOCKS               */
+/* ========================= */
 .code-block {
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -286,7 +407,9 @@ html {
     font-style: italic;
 }
 
-/* --- Callout boxes --- */
+/* ========================= */
+/* CALLOUT BOXES             */
+/* ========================= */
 .callout {
     padding: 16px 18px;
     border-radius: var(--radius);
@@ -314,17 +437,13 @@ html {
     color: var(--accent);
 }
 
-.callout.nvidia {
-    background: var(--accent-glow);
-    border-color: var(--accent);
-    color: var(--text);
-}
-
 .callout strong {
     color: inherit;
 }
 
-/* --- Sliders --- */
+/* ========================= */
+/* SLIDERS                   */
+/* ========================= */
 .slider-group {
     margin: 12px 0;
 }
@@ -350,7 +469,9 @@ html {
     height: 6px;
 }
 
-/* --- Buttons --- */
+/* ========================= */
+/* BUTTONS                   */
+/* ========================= */
 .btn {
     background: var(--accent);
     color: var(--bg);
@@ -400,7 +521,9 @@ html {
     margin-top: 0;
 }
 
-/* --- Quiz options --- */
+/* ========================= */
+/* QUIZ OPTIONS              */
+/* ========================= */
 .quiz-option {
     display: block;
     width: 100%;
@@ -439,7 +562,9 @@ html {
     opacity: 0.5;
 }
 
-/* --- Feedback --- */
+/* ========================= */
+/* FEEDBACK                  */
+/* ========================= */
 .feedback {
     margin-top: 14px;
     padding: 14px 16px;
@@ -478,7 +603,9 @@ html {
     }
 }
 
-/* --- Toggle switch --- */
+/* ========================= */
+/* TOGGLE SWITCH             */
+/* ========================= */
 .toggle-container {
     display: flex;
     align-items: center;
@@ -535,7 +662,9 @@ input:checked+.toggle-slider:before {
     background-color: var(--bg);
 }
 
-/* --- HUD overlay --- */
+/* ========================= */
+/* HUDS                      */
+/* ========================= */
 .hud {
     position: absolute;
     top: 16px;
@@ -565,15 +694,54 @@ input:checked+.toggle-slider:before {
     color: var(--red);
 }
 
-.viz-overlay {
+.solver-hud {
     position: absolute;
     bottom: 16px;
     left: 16px;
-    z-index: 3;
+    background: rgba(10, 10, 15, 0.85);
+    backdrop-filter: blur(10px);
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
     pointer-events: none;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    line-height: 1.7;
+    color: var(--text-dim);
+    z-index: 3;
+    display: none;
+    min-width: 200px;
 }
 
-/* --- Table --- */
+.solver-hud.visible {
+    display: block;
+}
+
+.solver-hud .solver-name {
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.8rem;
+    margin-bottom: 4px;
+}
+
+.solver-hud .iter-bar {
+    height: 3px;
+    background: var(--surface-3);
+    border-radius: 2px;
+    margin-top: 6px;
+    overflow: hidden;
+}
+
+.solver-hud .iter-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.1s;
+}
+
+/* ========================= */
+/* TABLES                    */
+/* ========================= */
 .ik-table {
     width: 100%;
     border-collapse: collapse;
@@ -607,14 +775,15 @@ input:checked+.toggle-slider:before {
     background: var(--surface-2);
 }
 
-/* --- Separator --- */
+/* ========================= */
+/* MISC                      */
+/* ========================= */
 .sep {
     border: none;
     border-top: 1px solid var(--border);
     margin: 24px 0;
 }
 
-/* --- Scrollbar --- */
 .sidebar-content::-webkit-scrollbar {
     width: 6px;
 }
@@ -632,11 +801,31 @@ input:checked+.toggle-slider:before {
     background: var(--border);
 }
 
-/* --- Canvas axes labels --- */
-.axis-label {
-    position: absolute;
-    font-family: var(--mono);
-    font-size: 0.75rem;
-    font-weight: 600;
-    pointer-events: none;
+#menu-list::-webkit-scrollbar {
+    width: 4px;
+}
+
+#menu-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#menu-list::-webkit-scrollbar-thumb {
+    background: var(--surface-3);
+    border-radius: 2px;
+}
+
+select {
+    background: var(--surface-3);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+    outline: none;
+}
+
+select:focus {
+    border-color: var(--accent);
 }

@@ -1,5 +1,5 @@
 /**
- * main.js — Scene setup, render loop, wires everything together.
+ * main.js — Scene setup, animated solver render loop, solver HUD, wires everything.
  */
 
 (() => {
@@ -54,11 +54,8 @@
     controls.maxPolarAngle = Math.PI * 0.48;
 
     /* Lighting */
-    const amb = new THREE.AmbientLight(0x404050, 0.5);
-    scene.add(amb);
-
-    const hemi = new THREE.HemisphereLight(0x76b900, 0x111118, 0.3);
-    scene.add(hemi);
+    scene.add(new THREE.AmbientLight(0x404050, 0.5));
+    scene.add(new THREE.HemisphereLight(0x76b900, 0x111118, 0.3));
 
     const dir = new THREE.DirectionalLight(0xffffff, 0.7);
     dir.position.set(8, 18, 10);
@@ -72,17 +69,15 @@
     dir.shadow.camera.bottom = -12;
     scene.add(dir);
 
-    const accent = new THREE.PointLight(0x76b900, 0.4, 20);
-    accent.position.set(-5, 8, 5);
-    scene.add(accent);
+    scene.add(new THREE.PointLight(0x76b900, 0.4, 20).translateX(-5).translateY(8).translateZ(5));
 
     /* Floor */
-    const gridHelper = new THREE.GridHelper(24, 24, 0x222233, 0x191924);
-    scene.add(gridHelper);
+    scene.add(new THREE.GridHelper(24, 24, 0x222233, 0x191924));
 
-    const floorGeo = new THREE.PlaneGeometry(24, 24);
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x111118, metalness: 0.2, roughness: 0.8 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
+    const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 24),
+        new THREE.MeshStandardMaterial({ color: 0x111118, metalness: 0.2, roughness: 0.8 })
+    );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
@@ -91,29 +86,32 @@
     scene.add(ARM.group);
 
     /* Target sphere */
-    const targetGeo = new THREE.SphereGeometry(0.3, 32, 32);
-    const targetMat = new THREE.MeshStandardMaterial({
-        color: 0xffa94d,
-        emissive: 0xffa94d,
-        emissiveIntensity: 0.6,
-        metalness: 0.2,
-        roughness: 0.4
-    });
-    const target = new THREE.Mesh(targetGeo, targetMat);
+    const target = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 32, 32),
+        new THREE.MeshStandardMaterial({
+            color: 0xffa94d,
+            emissive: 0xffa94d,
+            emissiveIntensity: 0.6,
+            metalness: 0.2,
+            roughness: 0.4
+        })
+    );
     target.position.set(3, 5, 2);
     scene.add(target);
     window.targetMesh = target;
     window.TARGET_POS = target.position;
 
-    /* Target ring glow */
-    const ringGeo = new THREE.TorusGeometry(0.5, 0.03, 16, 64);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffa94d, transparent: true, opacity: 0.4 });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
+    /* Target ring */
+    const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.5, 0.03, 16, 64),
+        new THREE.MeshBasicMaterial({ color: 0xffa94d, transparent: true, opacity: 0.4 })
+    );
     ring.rotation.x = Math.PI / 2;
     target.add(ring);
 
     /* HUD */
     const hud = document.getElementById('hud');
+    const solverHud = document.getElementById('solver-hud');
 
     function updateHUD() {
         const ee = ARM.getEEPosition();
@@ -126,6 +124,25 @@
             `<strong>Δ</strong>   <span class="${cls}">${dist.toFixed(3)}</span>`;
     }
 
+    function updateSolverHUD() {
+        const st = IK.state;
+        if (!st.active) {
+            solverHud.classList.remove('visible');
+            return;
+        }
+        solverHud.classList.add('visible');
+        const pct = st.maxIter > 0 ? Math.min(100, (st.iteration / st.maxIter) * 100) : 0;
+        const status = st.converged ? '<span style="color:var(--accent)">✓ Converged</span>' :
+            st.iteration >= st.maxIter ? '<span style="color:var(--red)">Max iterations</span>' :
+                'Solving...';
+        solverHud.innerHTML =
+            `<div class="solver-name">${st.name}</div>` +
+            `Iteration: ${st.iteration} / ${st.maxIter}<br>` +
+            `Error: ${st.error.toFixed(4)}<br>` +
+            `${status}` +
+            `<div class="iter-bar"><div class="iter-fill" style="width:${pct}%"></div></div>`;
+    }
+
     /* Resize */
     function onResize() {
         camera.aspect = container.clientWidth / container.clientHeight;
@@ -134,31 +151,53 @@
     }
     window.addEventListener('resize', onResize);
 
+    /* ---------- Animation Timer for Stepped Solvers ---------- */
+    let stepAccumulator = 0;
+    const STEP_INTERVAL = 0.12; // seconds between IK steps (visible animation speed)
+
     /* ---------- Render Loop ---------- */
-    let clock = new THREE.Clock();
+    const clock = new THREE.Clock();
 
     function animate() {
         requestAnimationFrame(animate);
         const dt = clock.getDelta();
         controls.update();
-
-        // Animate target ring
         ring.rotation.z += dt * 1.5;
 
-        // Solver mode from course
         const mode = COURSE.getSolverMode();
+
         if (mode === 'ccd') {
+            // Instant solve (all iterations at once)
             IK.solveCCD(scene, ARM.joints, ARM.jointAxes, ARM.jointAxisIndex,
                 ARM.jointLimits, ARM.endEffector, target.position);
         } else if (mode === 'jacobian') {
+            // Instant solve
             IK.solveJacobianTranspose(scene, ARM.joints, ARM.jointAxes, ARM.jointAxisIndex,
                 ARM.jointLimits, ARM.endEffector, target.position);
+        } else if (mode === 'ccd-animated') {
+            // Animated: one step per interval
+            stepAccumulator += dt;
+            if (stepAccumulator >= STEP_INTERVAL && !IK.state.converged && IK.state.iteration < IK.state.maxIter) {
+                stepAccumulator = 0;
+                IK.ccdStep(scene, ARM.joints, ARM.jointAxes, ARM.jointAxisIndex,
+                    ARM.jointLimits, ARM.endEffector, target.position);
+            }
+        } else if (mode === 'jacobian-animated') {
+            // Animated: one step per interval
+            stepAccumulator += dt;
+            if (stepAccumulator >= STEP_INTERVAL && !IK.state.converged && IK.state.iteration < IK.state.maxIter) {
+                stepAccumulator = 0;
+                IK.jacobianStep(scene, ARM.joints, ARM.jointAxes, ARM.jointAxisIndex,
+                    ARM.jointLimits, ARM.endEffector, target.position);
+            }
         } else {
+            // Manual FK mode
             ARM.setAngles(COURSE.getCurrentAngles());
         }
 
         scene.updateMatrixWorld(true);
         updateHUD();
+        updateSolverHUD();
         renderer.render(scene, camera);
     }
 
@@ -169,7 +208,6 @@
         (angles) => ARM.setAngles(angles)
     );
 
-    // Wait for MathJax to be ready
     setTimeout(() => {
         COURSE.goTo(0);
         animate();
