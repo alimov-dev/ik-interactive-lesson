@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inverse Kinematics — Interactive Course</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        window.MathJax = {
+            tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+            options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre'] }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+
+<body>
+    <div id="app">
+        <div id="canvas-container">
+            <div class="hud" id="hud"></div>
+            <div class="viz-overlay" id="viz-overlay"></div>
+        </div>
+        <div id="resizer"></div>
+        <div id="sidebar">
+            <div class="sidebar-header">
+                <div class="brand">
+                    <span class="brand-icon">⚙️</span>
+                    <span class="brand-text">IK Lab</span>
+                    <span class="brand-badge">NVIDIA</span>
+                </div>
+                <div class="step-indicator" id="step-indicator"></div>
+            </div>
+            <div class="sidebar-content" id="sidebar-content"></div>
+        </div>
+    </div>
+    <script src="arm.js"></script>
+    <script src="ik-solvers.js"></script>
+    <script src="course.js"></script>
+    <script src="main.js"></script>
+</body>
+
+</html>
